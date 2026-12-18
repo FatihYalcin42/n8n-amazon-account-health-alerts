@@ -1,0 +1,382 @@
+{
+  "name": "Account Health prüfen (nur lesen)",
+  "nodes": [
+    {
+      "id": "e278d1ee-51c0-5abf-a236-75f47e64ee45",
+      "name": "Notiz Überblick",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -560
+      ],
+      "parameters": {
+        "content": "## Account Health prüfen (nur lesen)\nPrüft jeden Morgen den Kontozustand (Account Health) der Amazon-Seller-Konten.\n\n- Quelle: BigQuery-Sicht `account_health.account_health_daily`. Sie vergleicht den heutigen Bericht mit dem Vortag und liefert nur Meldungen (Alarm, Entwarnung, Tagesstand fehlt).\n- **Slack nur bei neuem Alarm**, ein Post je Konto. An ruhigen Tagen kommt nichts.\n- Fehlt der Tagesstand oder ein Kanal: Asana-Aufgabe an den Admin, nie Slack.\n- Einstellungen (Testbetrieb, Kanäle, Erwähnungen, Entwarnung) nur im Knoten **Einstellungen**.\n- Doku: README im Repository.",
+        "width": 1660,
+        "height": 300,
+        "color": 4
+      }
+    },
+    {
+      "id": "87e3e97d-aab3-5fc6-8b04-f23b8e67fda2",
+      "name": "Notiz Start",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -220
+      ],
+      "parameters": {
+        "content": "### 1 · Start\nTäglich 7:30 Uhr (auch am Wochenende) oder von Hand. Danach die Einstellungen.",
+        "width": 500,
+        "height": 520,
+        "color": 7
+      }
+    },
+    {
+      "id": "f8aa22a0-df41-568a-8330-0576d2133aba",
+      "name": "Notiz Lesen",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        460,
+        -220
+      ],
+      "parameters": {
+        "content": "### 2 · Lesen\nMeldungen des Tages aus BigQuery.",
+        "width": 300,
+        "height": 520,
+        "color": 7
+      }
+    },
+    {
+      "id": "ead18943-559a-58aa-a719-ddc135ec18e1",
+      "name": "Notiz Ordnen",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        800,
+        -220
+      ],
+      "parameters": {
+        "content": "### 3 · Ordnen\nJe Konto ein Post-Text; fehlender Tagesstand oder fehlender Kanal wird zur Asana-Aufgabe.",
+        "width": 300,
+        "height": 520,
+        "color": 7
+      }
+    },
+    {
+      "id": "6ee11b36-7965-5952-afd2-9f9f4930404a",
+      "name": "Notiz Melden",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1140,
+        -220
+      ],
+      "parameters": {
+        "content": "### 4 · Melden\nSlack-Post in den Kanal des Kontos (im Testbetrieb an testKanal, z. B. als Direktnachricht) oder Asana-Aufgabe an den Admin.",
+        "width": 440,
+        "height": 520,
+        "color": 7
+      }
+    },
+    {
+      "id": "6440ded4-7b15-5163-9b50-73f76fbf0183",
+      "name": "Täglich 7:30 Uhr",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 7 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f2aed42e-324b-574a-968d-f7eebc65f7f5",
+      "name": "Von Hand starten",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        180
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "d7de7832-615a-514f-9bb7-be2884ebc2a1",
+      "name": "Einstellungen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        80
+      ],
+      "parameters": {
+        "jsCode": "// Einstellungen für „Account Health prüfen“. Nur hier ändern, nicht in den anderen Knoten.\n// test: true   → alle Slack-Posts gehen an testKanal (Nutzer-ID = Direktnachricht vom Bot), nichts an die Konto-Kanäle.\n// kanaele      → Slack-Kanal-ID je Konto. Leer = kein Post, stattdessen Asana-Aufgabe an den Admin.\n// erwaehnungen → Slack-Nutzer-IDs je Konto, die im Post erwähnt werden.\n// entwarnung   → kurze Entwarnung posten, wenn ein Alarm vom Vortag wieder in Ordnung ist.\n// Die Konto-Schlüssel (ACCOUNT_A …) müssen zur Spalte `konto` der BigQuery-Sicht passen.\nreturn [{\n  json: {\n    cfg: {\n      test: true,\n      testKanal: 'U00000000', // Slack-Nutzer- oder Kanal-ID für Testnachrichten\n      kanaele: {\n        ACCOUNT_A: '', // z. B. 'C00000001'\n        ACCOUNT_B: '',\n        ACCOUNT_C: '',\n      },\n      erwaehnungen: { ACCOUNT_A: [], ACCOUNT_B: [], ACCOUNT_C: [] },\n      entwarnung: true,\n    },\n  },\n}];\n"
+      }
+    },
+    {
+      "id": "d737a5c0-ba50-50c4-a8b9-e372859869d5",
+      "name": "Meldungen lesen (BigQuery)",
+      "type": "n8n-nodes-base.googleBigQuery",
+      "typeVersion": 2.1,
+      "position": [
+        540,
+        80
+      ],
+      "parameters": {
+        "authentication": "serviceAccount",
+        "projectId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "your-gcp-project"
+        },
+        "sqlQuery": "SELECT * FROM `your-gcp-project.account_health.account_health_daily` ORDER BY konto, regel, kennzahl",
+        "options": {}
+      },
+      "credentials": {
+        "googleApi": {
+          "id": "YOUR_BIGQUERY_CREDENTIAL_ID",
+          "name": "BigQuery Account Health (read only)"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "70d095ea-9254-58d3-a1c7-0a75676d9423",
+      "name": "Meldungen ordnen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        80
+      ],
+      "parameters": {
+        "jsCode": "// Ordnet die Zeilen der BigQuery-Sicht account_health_daily (eine Zeile je Meldung des Tages).\n// Ergebnis: je Konto mit Alarm (oder Entwarnung) ein Slack-Post; fehlt der Tagesstand oder ein Kanal, eine Asana-Aufgabe an den Admin.\n// Keine Meldung = keine Ausgabe, dann läuft nichts weiter (an ruhigen Tagen kommt nichts).\nconst cfg = $('Einstellungen').first().json.cfg;\nconst zeilen = $input.all().map((i) => i.json).filter((z) => z && z.konto); // leere Abfrage liefert ein leeres Item\n\nconst tag = (z) => {\n  const d = String((z.datum && z.datum.value) || z.datum || '').slice(0, 10); // JJJJ-MM-TT\n  return /^\\d{4}-\\d{2}-\\d{2}$/.test(d) ? d : new Date().toISOString().slice(0, 10);\n};\nconst deutsch = (d) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;\n\nconst aus = [];\nconst konten = {};\nconst frische = [];\nfor (const z of zeilen) {\n  if (z.art === 'frische') frische.push(z);\n  else if (z.art === 'alarm' || (z.art === 'entwarnung' && cfg.entwarnung)) {\n    const k = (konten[z.konto] = konten[z.konto] || { anzeige: z.anzeige || z.konto, datum: tag(z), alarm: [], entwarnung: [] });\n    k[z.art].push(z.text);\n  }\n}\n\nfor (const [konto, k] of Object.entries(konten)) {\n  const alarm = k.alarm.length > 0;\n  const kopf = `${alarm ? ':red_circle:' : ':large_green_circle:'} *Account Health ${k.anzeige}*, Stand ${deutsch(k.datum)}`;\n  const text = [\n    (cfg.test ? '[TEST] ' : '') + kopf,\n    ...k.alarm.map((t) => `• ${t}`),\n    ...k.entwarnung.map((t) => `• ${t}`),\n    alarm ? 'Bitte in Seller Central unter „Kontozustand“ prüfen.' : '',\n    (cfg.erwaehnungen[konto] || []).map((u) => `<@${u}>`).join(' '),\n  ].filter(Boolean).join('\\n');\n  const kanal = cfg.test ? cfg.testKanal : cfg.kanaele[konto];\n  if (kanal) {\n    aus.push({ json: { typ: 'slack', kanal, text } });\n  } else {\n    aus.push({ json: {\n      typ: 'asana',\n      name: `Account Health: kein Slack-Kanal für ${k.anzeige}`,\n      notes: `Für ${k.anzeige} gibt es eine Meldung, aber im Knoten „Einstellungen“ ist kein Kanal eingetragen.\\n\\n${text}`,\n      due_on: k.datum,\n    } });\n  }\n}\n\nif (frische.length) {\n  const d = tag(frische[0]);\n  aus.push({ json: {\n    typ: 'asana',\n    name: `Account Health: Tagesstand fehlt (${deutsch(d)})`,\n    notes: frische.map((z) => z.text).join('\\n')\n      + '\\n\\nPrüfen: der tägliche Abruf des Berichts (siehe README, Abschnitt „Input“).',\n    due_on: d,\n  } });\n}\n\nreturn aus;\n"
+      }
+    },
+    {
+      "id": "52602227-cc5f-53f5-8296-1609f3256d94",
+      "name": "Slack oder Asana",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1180,
+        80
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "a9d6a160-5e9e-57fc-9adf-53b1f11dbcd2",
+                    "leftValue": "={{ $json.typ }}",
+                    "rightValue": "slack",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Slack"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4ea06992-dbb0-5d01-8e68-e2e6d5866dba",
+                    "leftValue": "={{ $json.typ }}",
+                    "rightValue": "asana",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Asana"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7f08ff05-83cd-5617-a43d-e48a7a1cce11",
+      "name": "Slack-Post",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1420,
+        -20
+      ],
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.kanal }}"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "credentials": {
+        "slackApi": {
+          "id": "YOUR_SLACK_CREDENTIAL_ID",
+          "name": "Slack Bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "5a49d1e2-ec36-52a9-9734-a3c9f3a91c31",
+      "name": "Asana-Aufgabe an Admin",
+      "type": "n8n-nodes-base.asana",
+      "typeVersion": 1,
+      "position": [
+        1420,
+        180
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "workspace": "YOUR_ASANA_WORKSPACE_GID",
+        "name": "={{ $json.name }}",
+        "otherProperties": {
+          "assignee": "YOUR_ASANA_USER_GID",
+          "due_on": "={{ $json.due_on }}",
+          "notes": "={{ $json.notes }}",
+          "projects": [
+            "YOUR_ASANA_PROJECT_GID"
+          ]
+        }
+      },
+      "credentials": {
+        "asanaOAuth2Api": {
+          "id": "YOUR_ASANA_CREDENTIAL_ID",
+          "name": "Asana"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Täglich 7:30 Uhr": {
+      "main": [
+        [
+          {
+            "node": "Einstellungen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Von Hand starten": {
+      "main": [
+        [
+          {
+            "node": "Einstellungen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Einstellungen": {
+      "main": [
+        [
+          {
+            "node": "Meldungen lesen (BigQuery)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Meldungen lesen (BigQuery)": {
+      "main": [
+        [
+          {
+            "node": "Meldungen ordnen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Meldungen ordnen": {
+      "main": [
+        [
+          {
+            "node": "Slack oder Asana",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack oder Asana": {
+      "main": [
+        [
+          {
+            "node": "Slack-Post",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Asana-Aufgabe an Admin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin",
+    "saveManualExecutions": true
+  },
+  "active": false,
+  "pinData": {}
+}
